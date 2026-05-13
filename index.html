@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Metagame EV Modeling</title>
+    <meta
+      name="description"
+      content="A browser-based metagame expected value modeling tool for deck matchup and field-share scenarios."
+    >
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="title-block">
+          <h1>Metagame EV Modeling</h1>
+          <a href="https://www.johnpenick.com" rel="me noopener" target="_blank">johnpenick.com</a>
+        </div>
+        <div class="scenario-strip" aria-label="Scenario controls">
+          <label class="field scenario-name">
+            <span>Scenario</span>
+            <input id="scenarioName" type="text" autocomplete="off">
+          </label>
+          <div class="toolbar" role="group" aria-label="Scenario actions">
+            <button id="newScenarioBtn" type="button" class="icon-button" title="New scenario" aria-label="New scenario">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+            <button id="saveScenarioBtn" type="button" class="icon-button" title="Save in browser" aria-label="Save in browser">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+            </button>
+            <button id="exportScenarioBtn" type="button" class="icon-button" title="Export scenario" aria-label="Export scenario">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
+            </button>
+            <label class="icon-button file-button" title="Import scenario" aria-label="Import scenario">
+              <input id="importScenarioInput" type="file" accept="application/json,.json">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
+            </label>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="panel scenario-panel" aria-label="Saved scenarios">
+          <div class="panel-header">
+            <h2>Scenarios</h2>
+            <button id="deleteScenarioBtn" type="button" class="text-button danger">Delete</button>
+          </div>
+          <select id="scenarioSelect" size="6" aria-label="Saved scenarios"></select>
+          <div id="scenarioStatus" class="status-line" role="status"></div>
+        </section>
+
+        <section class="panel decks-panel" aria-label="Decks and field share">
+          <div class="panel-header">
+            <h2>Field</h2>
+            <button id="addDeckBtn" type="button" class="text-button">Add Deck</button>
+          </div>
+          <div class="share-summary">
+            <div>
+              <span class="metric-label">Share Total</span>
+              <strong id="shareTotal">100.0%</strong>
+            </div>
+            <meter id="shareMeter" min="0" max="100" low="99.5" high="100.5" optimum="100" value="100"></meter>
+          </div>
+          <div id="deckList" class="deck-list"></div>
+        </section>
+
+        <section class="panel results-panel" aria-label="Metagame EV results">
+          <div class="panel-header">
+            <h2>Results</h2>
+            <button id="exportCsvBtn" type="button" class="text-button">CSV</button>
+          </div>
+          <div class="result-leader">
+            <span class="metric-label">Best EV</span>
+            <strong id="bestDeck">-</strong>
+          </div>
+          <div id="resultsList" class="results-list"></div>
+        </section>
+
+        <section class="panel matrix-panel" aria-label="Matchup win-rate matrix">
+          <div class="panel-header">
+            <h2>Matchups</h2>
+            <div class="matrix-legend" aria-hidden="true">
+              <span>Low</span>
+              <span class="legend-ramp"></span>
+              <span>High</span>
+            </div>
+          </div>
+          <div id="matrixWrap" class="matrix-wrap"></div>
+        </section>
+      </main>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

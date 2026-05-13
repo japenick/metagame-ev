@@ -12,6 +12,7 @@
   </head>
   <body>
     <div class="app-shell">
+      <!-- Header: app identity, website link, and global scenario actions. -->
       <header class="topbar">
         <div class="title-block">
           <h1>Metagame EV Modeling</h1>
@@ -41,6 +42,7 @@
       </header>
 
       <main class="workspace">
+        <!-- Saved scenarios live in browser localStorage and can also be exported/imported as JSON. -->
         <section class="panel scenario-panel" aria-label="Saved scenarios">
           <div class="panel-header">
             <h2>Scenarios</h2>
@@ -50,6 +52,7 @@
           <div id="scenarioStatus" class="status-line" role="status"></div>
         </section>
 
+        <!-- Field editor: deck names and metagame share percentages. -->
         <section class="panel decks-panel" aria-label="Decks and field share">
           <div class="panel-header">
             <h2>Field</h2>
@@ -65,6 +68,7 @@
           <div id="deckList" class="deck-list"></div>
         </section>
 
+        <!-- Ranked output from the weighted metagame EV calculation. -->
         <section class="panel results-panel" aria-label="Metagame EV results">
           <div class="panel-header">
             <h2>Results</h2>
@@ -77,6 +81,7 @@
           <div id="resultsList" class="results-list"></div>
         </section>
 
+        <!-- Editable matchup heatmap. JavaScript fills this grid from scenario data. -->
         <section class="panel matrix-panel" aria-label="Matchup win-rate matrix">
           <div class="panel-header">
             <h2>Matchups</h2>

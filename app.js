@@ -1,5 +1,29 @@
+/*
+  Metagame EV Modeling
+
+  - Each deck has a metagame share, stored as percentage points from 0 to 100.
+  - Each unordered deck pair stores one matchup number.
+  - Results are a weighted average of matchup win rates against the field.
+
+  Scenario shape:
+  {
+    id: string,
+    name: string,
+    decks: [{ id: string, name: string, share: number }],
+    matchups: {
+      [sortedPairKey]: { first: deckId, second: deckId, rate: number }
+    }
+  }
+
+  The matchup convention matters: `rate` is the win rate for `first` against
+  `second`. When the UI asks for the opposite direction, getWinRate returns
+  100 - rate. That keeps mirror matchups synchronized without duplicating data.
+*/
+
 const STORAGE_KEY = "metagameEvScenarios.v1";
 
+// This sample gives first-time visitors a complete model to explore. It is
+// also used as the fallback when saved browser data is missing or invalid.
 const sampleScenario = {
   id: "sample-premodern",
   name: "Sample Premodern Field",
@@ -18,63 +42,69 @@ const sampleScenario = {
   matchups: {}
 };
 
+// One row per unordered deck pair. The third value is the first deck's win
+// rate against the second deck, matching the `rate` convention described above.
 const baseMatchups = [
-  ["stiflenought", "goblins", 50],
-  ["stiflenought", "burn", 75],
-  ["stiflenought", "wu-control", 45],
+  ["stiflenought", "goblins", 40],
+  ["stiflenought", "burn", 70],
+  ["stiflenought", "wu-control", 50],
   ["stiflenought", "replenish", 60],
-  ["stiflenought", "elves", 30],
-  ["stiflenought", "enchantress", 50],
-  ["stiflenought", "oath", 50],
-  ["stiflenought", "terrageddon", 45],
-  ["stiflenought", "psychatog", 35],
-  ["goblins", "burn", 40],
+  ["stiflenought", "elves", 60],
+  ["stiflenought", "enchantress", 40],
+  ["stiflenought", "oath", 40],
+  ["stiflenought", "terrageddon", 40],
+  ["stiflenought", "psychatog", 40],
+  ["goblins", "burn", 50],
   ["goblins", "wu-control", 50],
   ["goblins", "replenish", 30],
-  ["goblins", "elves", 75],
+  ["goblins", "elves", 70],
   ["goblins", "enchantress", 40],
   ["goblins", "oath", 30],
-  ["goblins", "terrageddon", 35],
+  ["goblins", "terrageddon", 50],
   ["goblins", "psychatog", 60],
-  ["burn", "wu-control", 40],
+  ["burn", "wu-control", 60],
   ["burn", "replenish", 55],
   ["burn", "elves", 60],
   ["burn", "enchantress", 30],
   ["burn", "oath", 60],
   ["burn", "terrageddon", 50],
-  ["burn", "psychatog", 65],
-  ["wu-control", "replenish", 60],
-  ["wu-control", "elves", 35],
-  ["wu-control", "enchantress", 60],
-  ["wu-control", "oath", 45],
-  ["wu-control", "terrageddon", 55],
-  ["wu-control", "psychatog", 50],
-  ["replenish", "elves", 55],
-  ["replenish", "enchantress", 50],
-  ["replenish", "oath", 45],
-  ["replenish", "terrageddon", 60],
-  ["replenish", "psychatog", 55],
-  ["elves", "enchantress", 55],
-  ["elves", "oath", 35],
-  ["elves", "terrageddon", 45],
+  ["burn", "psychatog", 60],
+  ["wu-control", "replenish", 40],
+  ["wu-control", "elves", 40],
+  ["wu-control", "enchantress", 35],
+  ["wu-control", "oath", 50],
+  ["wu-control", "terrageddon", 50],
+  ["wu-control", "psychatog", 60],
+  ["replenish", "elves", 60],
+  ["replenish", "enchantress", 60],
+  ["replenish", "oath", 60],
+  ["replenish", "terrageddon", 50],
+  ["replenish", "psychatog", 40],
+  ["elves", "enchantress", 40],
+  ["elves", "oath", 40],
+  ["elves", "terrageddon", 60],
   ["elves", "psychatog", 45],
-  ["enchantress", "oath", 55],
-  ["enchantress", "terrageddon", 50],
-  ["enchantress", "psychatog", 45],
-  ["oath", "terrageddon", 55],
-  ["oath", "psychatog", 45],
-  ["terrageddon", "psychatog", 55]
+  ["enchantress", "oath", 40],
+  ["enchantress", "terrageddon", 40],
+  ["enchantress", "psychatog", 60],
+  ["oath", "terrageddon", 50],
+  ["oath", "psychatog", 50],
+  ["terrageddon", "psychatog", 50]
 ];
 
 baseMatchups.forEach(([a, b, rate]) => {
   sampleScenario.matchups[pairKey(a, b)] = { first: a, second: b, rate };
 });
 
+// `scenarios` is the saved library. `activeScenario` is a working copy so users
+// can type freely before the debounced save writes changes back to localStorage.
 let scenarios = loadScenarios();
 let activeScenarioId = scenarios[0].id;
 let activeScenario = cloneScenario(scenarios[0]);
 let saveTimer;
 
+// Cache DOM nodes in one place. This keeps the rendering functions focused on
+// app state instead of repeated document queries.
 const els = {
   scenarioName: document.querySelector("#scenarioName"),
   newScenarioBtn: document.querySelector("#newScenarioBtn"),
@@ -97,6 +127,8 @@ const els = {
 wireEvents();
 render();
 
+// Connect all user actions to state updates. Most handlers update the active
+// scenario first, then refresh only the UI regions affected by that change.
 function wireEvents() {
   els.scenarioName.addEventListener("input", () => {
     activeScenario.name = els.scenarioName.value.trim() || "Untitled Scenario";
@@ -119,6 +151,8 @@ function wireEvents() {
   });
 
   els.exportScenarioBtn.addEventListener("click", () => {
+    // Exporting JSON is the portable "save file" path. A user can import this
+    // file later in the same browser or on another machine.
     downloadFile(
       `${slugify(activeScenario.name)}.metagame-ev.json`,
       JSON.stringify(serializeScenario(activeScenario), null, 2),
@@ -130,6 +164,8 @@ function wireEvents() {
   els.importScenarioInput.addEventListener("change", handleImport);
 
   els.deleteScenarioBtn.addEventListener("click", () => {
+    // Always leave at least one scenario available so the app never has an
+    // empty state that cannot be recovered from.
     if (scenarios.length <= 1) {
       activeScenario = cloneScenario(sampleScenario);
       activeScenario.id = makeId();
@@ -158,6 +194,7 @@ function wireEvents() {
     const deckNumber = activeScenario.decks.length + 1;
     const id = uniqueDeckId(`deck-${deckNumber}`);
     activeScenario.decks.push({ id, name: `Deck ${deckNumber}`, share: 0 });
+    // New pairings start at 50% so the model remains complete immediately.
     activeScenario.decks.forEach((deck) => {
       if (deck.id !== id) setMatchup(activeScenario, deck.id, id, 50);
     });
@@ -171,6 +208,8 @@ function wireEvents() {
   });
 }
 
+// Full render used after scenario-level changes. Smaller edits call the
+// narrower render functions below to avoid interrupting active text input.
 function render() {
   els.scenarioName.value = activeScenario.name;
   renderScenarioOptions();
@@ -179,6 +218,7 @@ function render() {
   renderMatrix();
 }
 
+// Refresh the saved-scenario selector from the persisted scenario list.
 function renderScenarioOptions() {
   els.scenarioSelect.innerHTML = "";
   scenarios.forEach((scenario) => {
@@ -190,6 +230,8 @@ function renderScenarioOptions() {
   });
 }
 
+// Rebuild the deck editor. Deck names affect matrix labels, but the matrix is
+// only rebuilt on blur so typing a name does not steal focus on every keypress.
 function renderDecks() {
   els.deckList.innerHTML = "";
   activeScenario.decks.forEach((deck, index) => {
@@ -215,6 +257,7 @@ function renderDecks() {
     shareInput.value = cleanNumber(deck.share);
     shareInput.setAttribute("aria-label", `${deck.name} metagame share`);
     shareInput.addEventListener("input", () => {
+      // Shares are entered as visible percentages: 12 means 12%, not 0.12.
       deck.share = clamp(parseFloat(shareInput.value) || 0, 0, 100);
       scheduleSave();
       renderShareSummary();
@@ -230,6 +273,7 @@ function renderDecks() {
     removeButton.disabled = activeScenario.decks.length <= 2;
     removeButton.addEventListener("click", () => {
       activeScenario.decks = activeScenario.decks.filter((candidate) => candidate.id !== deck.id);
+      // Remove any matchup record that referenced the deleted deck.
       Object.entries(activeScenario.matchups).forEach(([key, matchup]) => {
         if (matchup.first === deck.id || matchup.second === deck.id) delete activeScenario.matchups[key];
       });
@@ -244,6 +288,8 @@ function renderDecks() {
   renderShareSummary();
 }
 
+// Show whether the metagame field sums to 100%. The EV calculation still works
+// if it does not, because calculateResults normalizes by the current total.
 function renderShareSummary() {
   const shareTotal = totalShare(activeScenario);
   const shareSummary = document.querySelector(".share-summary");
@@ -252,6 +298,8 @@ function renderShareSummary() {
   shareSummary.classList.toggle("warning", Math.abs(shareTotal - 100) > 0.5);
 }
 
+// Render the ranked EV list. The bar widths are scaled to the current result
+// spread instead of raw 0-100 so small differences remain visible.
 function renderResults() {
   const results = calculateResults(activeScenario);
   els.resultsList.innerHTML = "";
@@ -284,6 +332,8 @@ function renderResults() {
   });
 }
 
+// Build the editable matchup heatmap. Self-matchups are fixed at 50%; every
+// other cell edits the single stored pair value and derives the mirror cell.
 function renderMatrix() {
   const decks = activeScenario.decks;
   const grid = document.createElement("div");
@@ -320,6 +370,8 @@ function renderMatrix() {
         input.addEventListener("input", () => {
           const value = clamp(parseFloat(input.value) || 0, 0, 100);
           setMatchup(activeScenario, rowDeck.id, columnDeck.id, value);
+          // Update this cell immediately for responsive feedback. The full
+          // matrix is rebuilt on change to refresh the mirrored direction.
           const color = heatColor(value);
           input.style.background = color;
           cell.style.background = color;
@@ -339,6 +391,7 @@ function renderMatrix() {
   els.matrixWrap.append(grid);
 }
 
+// Small helper used for both top column labels and sticky row labels.
 function matrixHead(label) {
   const head = document.createElement("div");
   head.className = "matrix-head";
@@ -346,6 +399,10 @@ function matrixHead(label) {
   return head;
 }
 
+// Spreadsheet equivalent:
+// EV(deck) = SUMPRODUCT(row matchup win rates, transposed metagame shares)
+// Shares are normalized by their actual total so the app can still rank decks
+// while warning the user that the field total is not exactly 100%.
 function calculateResults(scenario) {
   const shareTotal = totalShare(scenario) || 100;
   return scenario.decks
@@ -359,10 +416,13 @@ function calculateResults(scenario) {
     .sort((a, b) => b.ev - a.ev);
 }
 
+// Total field share in percentage points.
 function totalShare(scenario) {
   return scenario.decks.reduce((sum, deck) => sum + (Number(deck.share) || 0), 0);
 }
 
+// Read a directional matchup. Stored matchups are unordered, so this function
+// flips the stored rate when the requested direction is second-vs-first.
 function getWinRate(scenario, deckA, deckB) {
   if (deckA === deckB) return 50;
   const stored = scenario.matchups[pairKey(deckA, deckB)];
@@ -370,6 +430,8 @@ function getWinRate(scenario, deckA, deckB) {
   return stored.first === deckA ? stored.rate : 100 - stored.rate;
 }
 
+// Store a directional matchup into the unordered pair record. If the pair
+// already exists in the opposite orientation, save 100 - rate.
 function setMatchup(scenario, deckA, deckB, rate) {
   if (deckA === deckB) return;
   const key = pairKey(deckA, deckB);
@@ -384,10 +446,14 @@ function setMatchup(scenario, deckA, deckB, rate) {
   }
 }
 
+// Stable key for an unordered pair. Sorting lets "A vs B" and "B vs A" find
+// the same record.
 function pairKey(deckA, deckB) {
   return [deckA, deckB].sort().join("__");
 }
 
+// Starter scenario used by the New button. It begins with a complete 3-deck
+// model so every result can be calculated immediately.
 function createBlankScenario() {
   const decks = [
     { id: makeId("deck"), name: "Deck 1", share: 33.3 },
@@ -408,6 +474,8 @@ function createBlankScenario() {
   return scenario;
 }
 
+// Debounce local saves while users are typing or dragging through inputs.
+// This keeps the app feeling instant while still preserving edits quickly.
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
@@ -415,6 +483,7 @@ function scheduleSave() {
   }, 120);
 }
 
+// Copy the active scenario into the saved list, then persist the list.
 function saveActiveScenario() {
   const serialized = serializeScenario(activeScenario);
   const index = scenarios.findIndex((scenario) => scenario.id === activeScenarioId);
@@ -426,6 +495,8 @@ function saveActiveScenario() {
   persistScenarios();
 }
 
+// Load browser-saved scenarios. If parsing fails, clear the bad value and
+// return the built-in sample so the app can still start.
 function loadScenarios() {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
@@ -436,14 +507,20 @@ function loadScenarios() {
   return [cloneScenario(sampleScenario)];
 }
 
+// Browser-local persistence. This is intentionally not a cloud save; exported
+// JSON is the durable cross-device format.
 function persistScenarios() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(scenarios.map(serializeScenario)));
 }
 
+// Serialization passes through normalizeScenario so exported files and saved
+// browser data use the same clean, bounded shape.
 function serializeScenario(scenario) {
   return normalizeScenario(cloneScenario(scenario));
 }
 
+// Normalize data from localStorage or imported JSON. This function is the main
+// safety gate for stale files, hand-edited JSON, and future schema changes.
 function normalizeScenario(raw) {
   const decks = Array.isArray(raw.decks) ? raw.decks : [];
   const normalizedDecks = decks.map((deck, index) => ({
@@ -463,6 +540,7 @@ function normalizeScenario(raw) {
     };
   });
 
+  // Fill any missing pairs at 50% so imported partial data is still usable.
   for (let i = 0; i < normalizedDecks.length; i += 1) {
     for (let j = i + 1; j < normalizedDecks.length; j += 1) {
       const a = normalizedDecks[i].id;
@@ -479,6 +557,7 @@ function normalizeScenario(raw) {
   };
 }
 
+// Generate a slug-like deck id that does not collide with existing deck ids.
 function uniqueDeckId(seed) {
   const used = new Set(activeScenario.decks.map((deck) => deck.id));
   let id = slugify(seed);
@@ -490,6 +569,8 @@ function uniqueDeckId(seed) {
   return id;
 }
 
+// Import a scenario JSON file from disk. The imported scenario receives a fresh
+// id so it does not overwrite an existing scenario with the same exported id.
 function handleImport(event) {
   const [file] = event.target.files;
   if (!file) return;
@@ -512,6 +593,8 @@ function handleImport(event) {
   reader.readAsText(file);
 }
 
+// CSV export for the ranked result table, useful for articles, notes, or
+// spreadsheet follow-up work.
 function resultsCsv() {
   const rows = [["Rank", "Deck", "Meta Share", "Metagame EV"]];
   calculateResults(activeScenario).forEach((result, index) => {
@@ -525,10 +608,12 @@ function resultsCsv() {
   return rows.map((row) => row.map(csvEscape).join(",")).join("\n");
 }
 
+// Quote every CSV field. This is simple and robust for names with commas.
 function csvEscape(value) {
   return `"${String(value).replaceAll('"', '""')}"`;
 }
 
+// Create a temporary object URL, click it, and immediately clean it up.
 function downloadFile(filename, content, type) {
   const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
@@ -541,6 +626,8 @@ function downloadFile(filename, content, type) {
   URL.revokeObjectURL(url);
 }
 
+// Convert a win rate into the heatmap color. 0-50 blends red to neutral;
+// 50-100 blends neutral to green.
 function heatColor(value) {
   const t = clamp(value, 0, 100) / 100;
   if (t < 0.5) {
@@ -550,19 +637,23 @@ function heatColor(value) {
   return blend([247, 248, 245], [68, 167, 117], (t - 0.5) / 0.5);
 }
 
+// Linear RGB interpolation used by heatColor.
 function blend(start, end, t) {
   const rgb = start.map((value, index) => Math.round(value + (end[index] - value) * t));
   return `rgb(${rgb.join(", ")})`;
 }
 
+// JSON cloning is sufficient here because scenarios contain only plain data.
 function cloneScenario(scenario) {
   return JSON.parse(JSON.stringify(scenario));
 }
 
+// Short random ids are fine for browser-local data and imported scenarios.
 function makeId(prefix = "id") {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+// Turn scenario names into friendly file names.
 function slugify(value) {
   return String(value || "scenario")
     .trim()
@@ -571,6 +662,7 @@ function slugify(value) {
     .replace(/^-|-$/g, "") || "scenario";
 }
 
+// Numeric helpers shared by inputs, imports, and rendering.
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
@@ -583,6 +675,8 @@ function formatPercent(value) {
   return `${(value * 100).toFixed(2)}%`;
 }
 
+// Status text is intentionally small and non-blocking; it confirms save/import
+// actions without adding modal dialogs.
 function setStatus(message) {
   els.scenarioStatus.textContent = message;
 }
